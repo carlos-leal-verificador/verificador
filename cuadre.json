@@ -1,0 +1,24 @@
+{
+ "id": "cuadre-proveedores",
+ "name": "Corte USDT",
+ "short_name": "Corte USDT",
+ "start_url": "cuadre.html",
+ "scope": "cuadre.html",
+ "display": "standalone",
+ "background_color": "#ecfbf8",
+ "theme_color": "#ecfbf8",
+ "icons": [
+  {
+   "src": "cuadre.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "cuadre.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
