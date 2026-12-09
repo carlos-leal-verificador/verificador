@@ -56,7 +56,7 @@ label{font-size:.78rem;color:var(--muted);text-transform:uppercase;letter-spacin
 .mov.s{border-left-color:var(--rojo)}
 .mov .txt{white-space:pre-wrap;font-size:.95rem}
 .mov .pie{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}
-.mov .acc{display:flex;gap:6px}
+.mov .acc{display:flex;gap:6px;flex-wrap:wrap}
 .mini{border:1px solid var(--line);background:transparent;color:var(--fg);border-radius:8px;padding:5px 10px;font:600 .8rem var(--sans);cursor:pointer}
 .mini.borrar.conf{border-color:var(--rojo);color:var(--rojo)}
 .fch{font-size:.75rem;color:var(--muted);letter-spacing:.02em}
@@ -129,6 +129,15 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline
 #visor .vbot .btn{padding:12px 6px;font-size:.92rem}
 .btn.rojo{background:transparent;color:var(--rojo);border:2px solid var(--rojo);padding:10px 6px}
 .btn.rojo.conf{background:var(--rojobg)}
+.edi .cuerpo{padding:16px 20px 0;display:grid;gap:12px}
+.edi label{display:block;font-size:.78rem;color:#7a8a91;font-weight:600;margin-bottom:5px}
+.edi input{width:100%;box-sizing:border-box;padding:12px;border:1.5px solid #dfe5e8;border-radius:12px;font:600 1rem var(--sans);color:#11232a;background:#fff}
+.edi input:focus{outline:none;border-color:#13294b}
+.edi input.mal{border-color:#d33}
+.edi .dos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.edi .wbt{display:flex;gap:8px;margin-top:7px}
+.edi .wbt button{flex:1;padding:9px;border-radius:10px;border:1px solid #dfe5e8;background:#f6f8f9;font:600 .85rem var(--sans);color:#13294b;cursor:pointer}
+.edi .nota{font-size:.78rem;color:#7a8a91;margin:0}
 </style>
 </head>
 <body>
@@ -249,6 +258,13 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline
       <div class="bts"><button type="button" class="p" id="edoComp">Compartir</button><button type="button" id="edoCerrar">Cerrar</button></div>
     </div>
   </div>
+  <div class="edo edi" id="edi" hidden role="dialog" aria-modal="true" aria-labelledby="ediTit">
+    <div class="hoja">
+      <div class="cab"><b id="ediTit">Editar movimiento</b><span id="ediFolio"></span></div>
+      <div class="cuerpo" id="ediCuerpo"></div>
+      <div class="bts"><button type="button" class="p" id="ediGuardar">Guardar cambios</button><button type="button" id="ediCerrar">Cancelar</button></div>
+    </div>
+  </div>
   <div class="scan" id="scan" hidden>
     <video id="video" playsinline muted></video>
     <div class="marco"></div>
@@ -351,6 +367,7 @@ function pintaVisor(){
   const C = $("vImg"); C.innerHTML = "";
   $("vNum").textContent = vFotos.length ? (vI+1) + " de " + vFotos.length : "Sin fotos";
   $("vComp").disabled = $("vBorrar").disabled = !vFotos.length;
+  $("vComp").textContent = vFotos.length > 1 ? "Compartir las " + vFotos.length : "Compartir";
   if(!vFotos.length){ C.innerHTML = '<div class="vacio" style="color:#bbb">Este movimiento no tiene fotos. Toca ➕ Foto.</div>'; return; }
   vUrl = URL.createObjectURL(vFotos[vI].blob);
   const im = document.createElement("img"); im.src = vUrl; im.alt = "Comprobante"; C.append(im);
@@ -363,10 +380,11 @@ $("vImg").addEventListener("touchend", e=>{ if(x0===null) return; const dx = e.c
   if(Math.abs(dx) > 50 && vFotos.length > 1){ vI = (vI + (dx<0?1:-1) + vFotos.length) % vFotos.length; pintaVisor(); } });
 $("vImg").onclick = e=>{ if(vFotos.length>1){ const r = $("vImg").getBoundingClientRect(); vI = (vI + (e.clientX > r.left + r.width/2 ? 1 : -1) + vFotos.length) % vFotos.length; pintaVisor(); } };
 $("vComp").onclick = async ()=>{
-  const f = vFotos[vI]; if(!f) return;
-  const file = new File([f.blob], "comprobante-" + diaDe(vMov.f) + "-" + (vI+1) + ".jpg", {type:"image/jpeg"});
-  try{ if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], text: texto(vMov)}); return; } }catch(e){ if(e && e.name==="AbortError") return; }
-  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+  if(!vFotos.length) return;
+  const files = vFotos.map((f,i)=>new File([f.blob], "comprobante-" + diaDe(vMov.f) + "-" + (i+1) + ".jpg", {type:"image/jpeg"}));
+  try{ if(navigator.canShare && navigator.canShare({files})){ await navigator.share({files, text: texto(vMov)}); return; } }catch(e){ if(e && e.name==="AbortError") return; }
+  try{ const uno=[files[vI]]; if(navigator.canShare && navigator.canShare({files:uno})){ await navigator.share({files:uno, text: texto(vMov)}); return; } }catch(e){ if(e && e.name==="AbortError") return; }
+  files.forEach(file=>{ const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); });
 };
 $("vBorrar").onclick = async ()=>{
   const b = $("vBorrar");
@@ -557,6 +575,63 @@ $("edoComp").onclick = async ()=>{
   try{ if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], text: "Folio " + folioTxt(m) + "\n" + texto(m)}); return; } }catch(e){ if(e && e.name==="AbortError") return; }
   const a=document.createElement("a"); a.href=URL.createObjectURL(file); a.download=file.name; a.click();
 };
+/* ===== editar movimiento ===== */
+let ediMov = null;
+const campo = (id, et, val, modo, ph) => '<div><label for="'+id+'">'+et+'</label><input id="'+id+'" inputmode="'+(modo||"text")+'" autocomplete="off" placeholder="'+(ph||"")+'" value="'+String(val==null?"":val).replace(/"/g,"&quot;")+'"></div>';
+function abreEditar(m){
+  ediMov = m; const C = $("ediCuerpo");
+  $("ediFolio").textContent = m.t==="s" ? "Folio " + folioTxt(m) : hora(m.f);
+  if(m.t==="s"){
+    $("ediTit").textContent = "Editar salida";
+    C.innerHTML = '<div class="dos">' + campo("xMonto","Monto USDT",m.usdt,"decimal") + campo("xPct","Porcentaje %",m.pct||"","decimal","Sin %") + '</div>'
+      + campo("xCli","Cliente",m.cli)
+      + '<div><label for="xWal">Wallet</label><input id="xWal" autocomplete="off" spellcheck="false" placeholder="Sin wallet" value="'+(m.wallet||"")+'" style="font:600 .82rem ui-monospace,Menlo,monospace"><div class="wbt"><button type="button" id="xWalScan">📷 Escanear QR</button><button type="button" id="xWalPegar">📋 Pegar</button><button type="button" id="xWalQuitar">✕ Quitar</button></div></div>';
+    $("xWalScan").onclick = ()=>escanearWallet(w=>{ $("xWal").value = w; });
+    $("xWalPegar").onclick = async ()=>{ try{ const t=(await navigator.clipboard.readText()).trim(); const r=t.match(/T[1-9A-HJ-NP-Za-km-z]{33}/); $("xWal").value = r ? r[0] : t; }catch(e){ $("xWal").focus(); } };
+    $("xWalQuitar").onclick = ()=>{ $("xWal").value = ""; };
+  }else if(m.t==="e"){
+    $("ediTit").textContent = "Editar compra";
+    C.innerHTML = campo("xProv","Proveedor",m.prov||"")
+      + '<div class="dos">' + campo("xPesos","Pesos enviados",m.pesos||"","decimal") + campo("xTc","Tipo de cambio",m.tc||"","decimal") + '</div>'
+      + campo("xUsdt","USDT recibidos",m.usdt,"decimal")
+      + '<p class="nota">Si cambias pesos o TC, los USDT se recalculan solos.</p>';
+    const re = ()=>{ const pe=num($("xPesos").value), tc=num($("xTc").value); if(pe && tc) $("xUsdt").value = fmt2(pe/tc); };
+    $("xPesos").addEventListener("input", re); $("xTc").addEventListener("input", re);
+  }else{
+    $("ediTit").textContent = "Editar saldo inicial";
+    C.innerHTML = campo("xMonto","Saldo USDT",m.usdt,"decimal");
+  }
+  C.insertAdjacentHTML("beforeend", '<p class="nota">La fecha, la hora y el folio no cambian.</p>');
+  $("edi").hidden = false; document.body.style.overflow = "hidden";
+}
+function cierraEditar(){ $("edi").hidden = true; document.body.style.overflow = ""; ediMov = null; }
+const marca = el => { el.classList.add("mal"); el.focus(); setTimeout(()=>el.classList.remove("mal"),1800); };
+$("ediCerrar").onclick = cierraEditar;
+$("edi").addEventListener("click", e=>{ if(e.target.id==="edi") cierraEditar(); });
+$("ediGuardar").onclick = ()=>{
+  const m = ediMov && movs.find(x=>x.id===ediMov.id); if(!m) return cierraEditar();
+  if(m.t==="s"){
+    const usdt = num($("xMonto").value), cli = $("xCli").value.trim(), pTxt = $("xPct").value.trim(), w = $("xWal").value.trim();
+    if(!usdt) return marca($("xMonto"));
+    if(!cli) return marca($("xCli"));
+    if(w && !esWallet(w)) return marca($("xWal"));
+    const p = num(pTxt);
+    m.usdt = usdt; m.cli = cli; m.pct = p; m.cobro = usdt*p/100;
+    if(w){ if(w!==m.wallet) delete m.verificada; m.wallet = w; } else { delete m.wallet; delete m.verificada; }
+  }else if(m.t==="e"){
+    const prov = $("xProv").value.trim(), pesos = num($("xPesos").value), tcTxt = $("xTc").value.trim(), tc = num(tcTxt), usdt = num($("xUsdt").value);
+    if(tcTxt && (tc<5 || tc>50)) return marca($("xTc"));
+    if(!usdt) return marca($("xUsdt"));
+    m.prov = prov; m.pesos = pesos; m.tc = tc; m.usdt = Math.round(usdt*100)/100;
+  }else{
+    if($("xMonto").value.trim()==="") return marca($("xMonto"));
+    m.usdt = num($("xMonto").value);
+  }
+  escribir(LS, movs);
+  if(m.id===ultimoId) $("msg").textContent = texto(m);
+  cierraEditar(); pinta();
+};
+
 async function copia(t, btn){ try{ await navigator.clipboard.writeText(t); const o=btn.textContent; btn.textContent="✔ Copiada"; setTimeout(()=>btn.textContent=o,1500); }catch(e){} }
 
 $("sGuardar").onclick = ()=>{
@@ -669,8 +744,9 @@ function pinta(){
     const nf = conteo[m.id]||0;
     const bf = document.createElement("button"); bf.type="button"; bf.className = "mini" + (nf ? " clip" : ""); bf.textContent = nf ? "📎 " + nf : "📎 Agregar";
     bf.onclick = ()=>{ if(!nf){ vMov = m; $("inAdd").click(); } abreVisor(m, 0); };
-    if(m.t==="s"){ const be=document.createElement("button"); be.type="button"; be.className="mini"; be.textContent="Estado"; be.onclick=()=>abreEstado(m); acc.append(bf, be, bc, bb); }
-    else acc.append(bf, bc, bb);
+    const bx = document.createElement("button"); bx.type="button"; bx.className="mini"; bx.textContent="✏️ Editar"; bx.onclick=()=>abreEditar(m);
+    if(m.t==="s"){ const be=document.createElement("button"); be.type="button"; be.className="mini"; be.textContent="Estado"; be.onclick=()=>abreEstado(m); acc.append(bf, be, bx, bc, bb); }
+    else acc.append(bf, bx, bc, bb);
     pie.append(h, acc); el.append(fc, tx);
     if(m.t==="s"){
       const wr = document.createElement("div"); wr.className="wal";
