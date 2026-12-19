@@ -265,7 +265,8 @@ const PREVIAS=[
  {id:"p1",f:Date.UTC(2026,11,19,21,50,0),t:"s",usdt:130164,pct:5.5,cli:"CEO MP",wallet:"TDagibn4ZedCagZQ8kXgSkxUpEd68bzac6"},
  {id:"p2",f:Date.UTC(2026,11,19,21,51,0),t:"s",usdt:133740,pct:5.5,cli:"CEO MP",wallet:"TUD4s9DKPPHrt3dGL9Y27mscNqCcHmAdMP"}];
 const esPrevia=m=>m.t==="s"&&PREVIAS.some(p=>p.wallet===m.wallet&&Math.abs(p.usdt-(+m.usdt||0))<0.01);
-const todos=()=>movs.concat(PREVIAS.filter(p=>!movs.some(m=>esPrevia(m)&&m.wallet===p.wallet&&Math.abs(p.usdt-(+m.usdt||0))<0.01)));
+const diaKey=t=>{ const d=new Date(t); return d.getFullYear()+"-"+d.getMonth()+"-"+d.getDate(); };
+const todos=()=>movs.filter(m=>!(esPrevia(m)&&diaKey(m.f)===diaKey(PREVIAS[0].f))).map(m=>m).concat(PREVIAS.map(p=>{ const r=movs.find(m=>esPrevia(m)&&m.wallet===p.wallet&&Math.abs(p.usdt-(+m.usdt||0))<0.01); return r&&r.folio?Object.assign({},p,{folio:r.folio}):p; }));
 const BASE0={monto:484155.42,f:Date.UTC(2026,11,19,22,1,0)};
 function base(){ try{ const b=JSON.parse(localStorage.getItem("corteBase")||"null"); if(b&&isFinite(b.monto)&&b.f) return b; }catch(e){} return BASE0; }
 function corteFinal(hasta){ const b=base(); if(hasta<=b.f) return null;
