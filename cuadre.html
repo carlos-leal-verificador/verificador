@@ -254,19 +254,22 @@ function rangoDia(){ const h=new Date(); h.setHours(0,0,0,0);
   const b=new Date(a); b.setDate(a.getDate()+1); return [a.getTime(),b.getTime()]; }
 const txtDia=()=>{ const t=new Date(rangoDia()[0]).toLocaleDateString("es-MX",{weekday:"long",day:"numeric",month:"long"}); return t.charAt(0).toUpperCase()+t.slice(1); };
 function datosSalidas(){ const [a,b]=rangoDia(), soloPrev=diaKey(a)===diaKey(PREVIAS[0].f);
-  const delDia=(soloPrev?todos().filter(m=>PREVIAS.some(p=>p.id===m.id)):todos().filter(m=>m.t==="s"&&m.f>=a&&m.f<b)).sort((x,y)=>x.f-y.f);
+  const delDia=(soloPrev?todos().filter(m=>PREVIAS.some(p=>p.id===m.id)):todos().filter(m=>m.t==="s"&&m.f>=a&&m.f<b)).sort(ORD);
   const sal=delDia.filter(m=>!sCli||(m.cli||"")===sCli);
   const comp=(sCli||soloPrev)?[]:movs.filter(m=>m.t==="e"&&m.f>=a&&m.f<b).sort((x,y)=>x.f-y.f);
   const cp=comp.filter(m=>m.pesos>0&&m.tc>0), pesos=cp.reduce((s,m)=>s+m.pesos,0), uP=cp.reduce((s,m)=>s+(+m.usdt||0),0);
-  return {delDia,sal,comp,usdt:sal.reduce((s,m)=>s+(+m.usdt||0),0),rec:comp.reduce((s,m)=>s+(+m.usdt||0),0),pesos,tcProm:uP?pesos/uP:0}; }
+  return {delDia,sal,comp,usdt:sal.reduce((s,m)=>s+(m.merma?0:(+m.usdt||0)),0),nSal:sal.filter(m=>!m.merma).length,rec:comp.reduce((s,m)=>s+(+m.usdt||0),0),pesos,tcProm:uP?pesos/uP:0}; }
 const fh=t=>{ const d=new Date(t); return d.toLocaleDateString("es-MX",{day:"numeric",month:"short",year:"numeric"})+" · "+hora(t); };
 /* salidas ya incluidas en el corte final inicial: se muestran pero NO se descuentan */
 const PREVIAS=[
  {id:"p1",f:Date.UTC(2026,11,16,21,50,0),t:"s",usdt:130164,pct:5.5,cli:"CEO MP",wallet:"TDagibn4ZedCagZQ8kXgSkxUpEd68bzac6"},
  {id:"p2",f:Date.UTC(2026,11,16,21,51,0),t:"s",usdt:133740,pct:5.5,cli:"CEO MP",wallet:"TUD4s9DKPPHrt3dGL9Y27mscNqCcHmAdMP"}];
+/* merma: se muestra primero en su día, pero NO se descuenta del saldo */
+const EXTRAS=[{id:"m1",f:new Date(2026,11,23,0,0,1).getTime(),t:"s",usdt:10.83,cli:"Merma",merma:true,orden:-1}];
+const ORD=(a,b)=>((a.orden||0)-(b.orden||0))||(a.f-b.f);
 const esPrevia=m=>m.t==="s"&&PREVIAS.some(p=>p.wallet===m.wallet&&Math.abs(p.usdt-(+m.usdt||0))<0.01);
 const diaKey=t=>{ const d=new Date(t); return d.getFullYear()+"-"+d.getMonth()+"-"+d.getDate(); };
-const todos=()=>movs.filter(m=>!esPrevia(m)).concat(PREVIAS.map(p=>{ const r=movs.find(m=>esPrevia(m)&&m.wallet===p.wallet&&Math.abs(p.usdt-(+m.usdt||0))<0.01); return r&&r.folio?Object.assign({},p,{folio:r.folio}):p; }));
+const todos=()=>movs.filter(m=>!esPrevia(m)).concat(EXTRAS).concat(PREVIAS.map(p=>{ const r=movs.find(m=>esPrevia(m)&&m.wallet===p.wallet&&Math.abs(p.usdt-(+m.usdt||0))<0.01); return r&&r.folio?Object.assign({},p,{folio:r.folio}):p; }));
 const BASE0={monto:484155.42,f:Date.UTC(2026,11,19,22,1,0)};
 function base(){ try{ const b=JSON.parse(localStorage.getItem("corteBase")||"null"); if(b&&isFinite(b.monto)&&b.f) return b; }catch(e){} return BASE0; }
 function corteFinal(hasta){ const b=base(); if(hasta<=b.f) return (hasta>PREVIAS[1].f&&diaKey(hasta-1)===diaKey(PREVIAS[0].f))?b.monto:null;
@@ -280,14 +283,19 @@ function pintaSalidas(){
   const dLbl=sDia==="dia"&&sFecha?"📅 "+new Date(sFecha).toLocaleDateString("es-MX",{day:"numeric",month:"short"}):"📅 Otro día";
   $("cuaPeriodos").style.gridTemplateColumns="repeat(3,1fr)";
   chip($("cuaPeriodos"),[["hoy","Hoy"],["ayer","Ayer"],["dia",dLbl]],sDia,k=>{ if(k==="dia"){ abreFecha(); return; } sDia=k; sCli=""; pintaCuadre(); });
-  let d=datosSalidas(); const clis=[...new Set(d.delDia.map(m=>m.cli||"Sin nombre"))].sort();
+  let d=datosSalidas(); const clis=[...new Set(d.delDia.filter(m=>!m.merma).map(m=>m.cli||"Sin nombre"))].sort();
   if(sCli&&!clis.includes(sCli)){ sCli=""; d=datosSalidas(); }
   chip($("cuaProvs"),clis.length>1?[["","Todos"],...clis.map(c=>[c,c])]:[],sCli,k=>{sCli=k;pintaCuadre();});
   $("cuaTit").textContent=sCli?"Salidas a "+sCli:"Salidas del día"; $("cuaPer").textContent=txtDia();
-  $("cuaTot").innerHTML="";
+  const T=$("cuaTot"); T.innerHTML="";
+  if(!sCli){ const [a0,b0]=rangoDia(), si=corteFinal(a0), cfK=corteFinal(b0);
+    const kpi=(t,v,u,cls)=>{ const k=el("div","kpi"+(cls?" "+cls:"")); k.append(el("small",null,t),el("b",null,v),el("i",null,u)); T.append(k); };
+    kpi("SALDO INICIAL DEL DÍA",si==null?"—":fmt2(si),"USDT");
+    kpi("MOVIMIENTOS",String(d.comp.length+d.nSal),d.comp.length+(d.comp.length===1?" entrada":" entradas")+" · "+d.nSal+(d.nSal===1?" salida":" salidas"));
+    kpi("CORTE FINAL",cfK==null?"—":fmt2(cfK),"USDT","full"); }
   const L=$("cuaLista"); L.innerHTML=""; L.style.cssText="display:flex;flex-direction:column;gap:10px;background:none;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none";
   if(!d.sal.length&&!d.comp.length){ const t=el("div","tabla"); t.append(el("div","vacio2","No hay movimientos este día.")); L.append(t); }
-  const lista=[...d.sal,...d.comp].sort((a,b)=>a.f-b.f);
+  const lista=[...d.sal,...d.comp].sort(ORD);
   lista.forEach(m=>{ const c=el("div","sal"+(m.t==="e"?" ent":""));
     if(m.t==="e"){
       const h=el("div","h"); h.append(el("span",null,"✅ Compra moneda"+(m.prov?" "+m.prov:"")),el("em",null,"")); c.append(h);
@@ -301,9 +309,9 @@ function pintaSalidas(){
       c.append(el("div","c",m.cli||"Sin nombre"));
       if(m.wallet) c.append(el("div","w","Wallet: "+m.wallet));
     }
-    c.append(el("div","fe","🕒 "+fh(m.f)));
+    c.append(el("div","fe","🕒 "+(m.merma?new Date(m.f).toLocaleDateString("es-MX",{day:"numeric",month:"short",year:"numeric"}):fh(m.f))));
     L.append(c); });
-  if(d.sal.length){ const t=el("div","sal tot"); t.append(el("span",null,"SALIDAS · "+d.sal.length),el("b",null,"−"+fmt0(d.usdt))); L.append(t); }
+  if(d.nSal){ const t=el("div","sal tot"); t.append(el("span",null,"SALIDAS · "+d.nSal),el("b",null,"−"+fmt0(d.usdt))); L.append(t); }
   if(!sCli){ const cf=corteFinal(rangoDia()[1]); const f=el("div","fin");
     const top=el("div","ft"); top.append(el("span",null,"CORTE FINAL")); const bc=el("button",null,"✏️ Cambiar"); bc.type="button"; bc.onclick=cambiaBase; top.append(bc); f.append(top);
     f.append(el("b",null,cf==null?"—":"$"+fmt2(cf)+" USDT"));
@@ -316,17 +324,19 @@ function abreFecha(){ const i=$("diaSel"); const h=new Date(); i.max=h.toISOStri
 $("diaSel").addEventListener("change",e=>{ const v=e.target.value; if(!v) return; const [Y,M,D]=v.split("-").map(Number); sFecha=new Date(Y,M-1,D).getTime(); sDia="dia"; sCli=""; pintaCuadre(); });
 document.querySelectorAll("#modo button").forEach(b=>b.onclick=()=>{ modo=b.dataset.m; try{localStorage.setItem("corteModo",modo);}catch(e){} pintaCuadre(); });
 function textoSalidas(d){
-  const lista=[...d.sal,...d.comp].sort((a,b)=>a.f-b.f);
+  const lista=[...d.sal,...d.comp].sort(ORD);
   const out=lista.map(m=>m.t==="e"
     ? "✅ Compra moneda"+(m.prov?" "+m.prov:"")+(m.pesos>0?"\n$"+fmt2(m.pesos)+" MXN":"")+(m.tc?"\nTC "+m.tc:"")+"\n+"+fmt0(+m.usdt||0)+" USDT\n🕒 "+fh(m.f)
+    : m.merma ? "⭕️ Salida wallet\n$"+fmt0(+m.usdt||0)+"\nMerma"
     : "⭕️ Salida wallet\n$"+fmt0(+m.usdt||0)+(m.pct?"\n+"+m.pct+"%":"")+"\n"+(m.cli||"")+(m.wallet?"\nWallet: "+m.wallet:"")+"\n🕒 "+fh(m.f));
+  if(!sCli){ const [a0,b0]=rangoDia(), si=corteFinal(a0); out.unshift("📋 Corte del día · "+txtDia()+"\nSaldo inicial: "+(si==null?"—":"$"+fmt2(si)+" USDT")+"\nMovimientos: "+d.comp.length+" entradas · "+d.nSal+" salidas"); }
   if(!sCli){ const cf=corteFinal(rangoDia()[1]); if(cf!=null) out.push("💰 Corte final\n$"+fmt2(cf)+" USDT"); }
   return out.join("\n\n"); }
 function imagenSalidas(){
-  const d=datosSalidas(), W=1080, P=60, lista=[...d.sal,...d.comp].sort((a,b)=>a.f-b.f), N=lista.length;
+  const d=datosSalidas(), W=1080, P=60, lista=[...d.sal,...d.comp].sort(ORD), N=lista.length;
   const CH=m=>(m.t==="e"?140+(m.pesos>0?50:0)+(m.tc?50:0)+40:230+(m.pct?50:0)+(m.wallet?64:0))+58;
   const cf=sCli?null:corteFinal(rangoDia()[1]);
-  const H=300+40+(N?lista.reduce((a,m)=>a+CH(m)+24,0):150)+(d.sal.length?110:0)+(cf!=null?190:0)+150;
+  const H=300+40+(sCli?0:200)+(N?lista.reduce((a,m)=>a+CH(m)+24,0):150)+(d.nSal?110:0)+(cf!=null?190:0)+150;
   const c=document.createElement("canvas"); c.width=W; c.height=H;
   const x=c.getContext("2d"), NAVY="#13294b", ORO="#b8860b", ORO2="#e0b04a", CREMA="#fbf3df", GRIS="#6b7b82", ROJO="#d23b3b", VERDE="#0f7a5c", MONO="ui-monospace,Menlo,monospace", SANS="system-ui,-apple-system,Roboto,sans-serif";
   x.fillStyle="#f4f6f9"; x.fillRect(0,0,W,H);
@@ -340,6 +350,12 @@ function imagenSalidas(){
   let y=340; const cw=W-2*P;
   const card=(Y,h,col)=>{ x.save(); x.shadowColor="rgba(19,41,75,.12)"; x.shadowBlur=24; x.shadowOffsetY=8; x.fillStyle="#fff"; rr(x,P,Y,cw,h,20); x.fill(); x.restore(); x.fillStyle=col; x.fillRect(P,Y+20,6,h-40); };
   const pill=(t,X,Y,bg,fg)=>{ x.font="700 26px "+MONO; const w=x.measureText(t).width+24; x.fillStyle=bg; rr(x,X,Y-30,w,40,9); x.fill(); x.fillStyle=fg; x.fillText(t,X+12,Y-1); };
+  if(!sCli){ const [a0]=rangoDia(), si=corteFinal(a0), kw=(cw-40)/3;
+    [["SALDO INICIAL",si==null?"—":fmt2(si),"USDT"],["MOVIMIENTOS",String(d.comp.length+d.nSal),d.comp.length+" entr. · "+d.nSal+" sal."],["CORTE FINAL",cf==null?"—":fmt2(cf),"USDT"]].forEach(([k,v,u],i)=>{ const X=P+i*(kw+20);
+      x.save(); x.shadowColor="rgba(19,41,75,.12)"; x.shadowBlur=20; x.shadowOffsetY=6; x.fillStyle="#fff"; rr(x,X,y,kw,170,18); x.fill(); x.restore(); x.fillStyle=ORO; x.fillRect(X+18,y,kw-36,4);
+      x.fillStyle=GRIS; x.font="700 20px "+SANS; x.fillText(k,X+22,y+48,kw-40); x.fillStyle=i===2?NAVY:"#11232a"; x.font="800 34px "+MONO; x.fillText(v,X+22,y+104,kw-40);
+      x.fillStyle=GRIS; x.font="600 19px "+SANS; x.fillText(u,X+22,y+142,kw-40); });
+    y+=200; }
   if(!N){ card(y,120,ORO); x.fillStyle=GRIS; x.font="500 30px "+SANS; x.fillText("No hay movimientos este día.",P+40,y+70); y+=150; }
   lista.forEach(m=>{ const h=CH(m), L=P+40, R=W-P-36; let yy=y+58;
     if(m.t==="e"){ card(y,h,"#0f9d6e");
@@ -354,13 +370,13 @@ function imagenSalidas(){
       x.textAlign="right"; x.font="600 22px "+MONO; x.fillText(folioTxt(m),R,yy); x.textAlign="left";
       yy+=78; x.fillStyle=NAVY; x.font="800 64px "+MONO; x.fillText("$"+fmt0(+m.usdt||0),L,yy);
       if(m.pct){ yy+=50; pill("+"+m.pct+"%",L,yy,CREMA,ORO); }
-      yy+=58; x.fillStyle="#11232a"; x.font="800 34px "+SANS; x.fillText(m.cli||"Sin nombre",L,yy,R-L);
+      yy+=58; x.fillStyle="#11232a"; x.font="800 34px "+SANS; x.fillText(m.merma?"Merma":(m.cli||"Sin nombre"),L,yy,R-L);
       if(m.wallet){ yy+=20; x.fillStyle="#f1f4f7"; rr(x,L,yy,R-L,46,10); x.fill(); x.fillStyle=NAVY; x.font="600 23px "+MONO; x.fillText("Wallet: "+m.wallet,L+14,yy+31,R-L-28); }
     }
-    x.fillStyle="#e6eaee"; x.fillRect(L,y+h-66,R-L,2); x.fillStyle=GRIS; x.font="600 23px "+MONO; x.fillText("🕒 "+fh(m.f),L,y+h-28);
+    x.fillStyle="#e6eaee"; x.fillRect(L,y+h-66,R-L,2); x.fillStyle=GRIS; x.font="600 23px "+MONO; x.fillText("🕒 "+(m.merma?new Date(m.f).toLocaleDateString("es-MX",{day:"numeric",month:"short",year:"numeric"}):fh(m.f)),L,y+h-28);
     y+=h+24; });
-  if(d.sal.length){ x.fillStyle=CREMA; rr(x,P,y,cw,90,16); x.fill(); x.fillStyle=ORO; x.fillRect(P,y,cw,3);
-    x.fillStyle=NAVY; x.font="800 26px "+SANS; x.fillText("SALIDAS · "+d.sal.length,P+40,y+56);
+  if(d.nSal){ x.fillStyle=CREMA; rr(x,P,y,cw,90,16); x.fill(); x.fillStyle=ORO; x.fillRect(P,y,cw,3);
+    x.fillStyle=NAVY; x.font="800 26px "+SANS; x.fillText("SALIDAS · "+d.nSal,P+40,y+56);
     x.textAlign="right"; x.font="800 34px "+MONO; x.fillText("−"+fmt0(d.usdt),W-P-36,y+58); x.textAlign="left"; y+=110; }
   if(cf!=null){ const gg=x.createLinearGradient(P,0,W-P,0); gg.addColorStop(0,"#0a1730"); gg.addColorStop(.6,NAVY); gg.addColorStop(1,"#2b4a7e");
     x.fillStyle=gg; rr(x,P,y,cw,160,20); x.fill(); x.fillStyle=ORO2; x.fillRect(P+20,y+154,cw-40,6);
