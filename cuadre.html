@@ -264,8 +264,8 @@ const fh=t=>{ const d=new Date(t); return d.toLocaleDateString("es-MX",{day:"num
 const PREVIAS=[
  {id:"p1",f:Date.UTC(2026,11,16,21,50,0),t:"s",usdt:130164,pct:5.5,cli:"CEO MP",wallet:"TDagibn4ZedCagZQ8kXgSkxUpEd68bzac6"},
  {id:"p2",f:Date.UTC(2026,11,16,21,51,0),t:"s",usdt:133740,pct:5.5,cli:"CEO MP",wallet:"TUD4s9DKPPHrt3dGL9Y27mscNqCcHmAdMP"}];
-/* merma: se muestra primero en su día, pero NO se descuenta del saldo */
-const EXTRAS=[{id:"m1",f:new Date(2026,11,23,0,0,1).getTime(),t:"s",usdt:10.83,cli:"Merma",merma:true,orden:-1}];
+/* merma: se muestra primero en su día; se descuenta del SALDO INICIAL de ese día */
+const EXTRAS=[{id:"m1",f:new Date(2026,11,23,0,0,1).getTime(),fSaldo:new Date(2026,11,23,0,0,0).getTime()-1,t:"s",usdt:10.83,cli:"Merma",merma:true,orden:-1}];
 const ORD=(a,b)=>((a.orden||0)-(b.orden||0))||(a.f-b.f);
 const esPrevia=m=>m.t==="s"&&PREVIAS.some(p=>p.wallet===m.wallet&&Math.abs(p.usdt-(+m.usdt||0))<0.01);
 const diaKey=t=>{ const d=new Date(t); return d.getFullYear()+"-"+d.getMonth()+"-"+d.getDate(); };
@@ -273,7 +273,7 @@ const todos=()=>movs.filter(m=>!esPrevia(m)).concat(EXTRAS).concat(PREVIAS.map(p
 const BASE0={monto:484155.42,f:Date.UTC(2026,11,19,22,1,0)};
 function base(){ try{ const b=JSON.parse(localStorage.getItem("corteBase")||"null"); if(b&&isFinite(b.monto)&&b.f) return b; }catch(e){} return BASE0; }
 function corteFinal(hasta){ const b=base(); if(hasta<=b.f) return (hasta>PREVIAS[1].f&&diaKey(hasta-1)===diaKey(PREVIAS[0].f))?b.monto:null;
-  let v=b.monto; movs.forEach(m=>{ if(esPrevia(m)) return; if(m.f>b.f&&m.f<hasta){ if(m.t==="e") v+=(+m.usdt||0); else if(m.t==="s") v-=(+m.usdt||0); } }); return Math.round(v*100)/100; }
+  let v=b.monto; movs.concat(EXTRAS).forEach(m=>{ if(esPrevia(m)) return; const f=m.fSaldo||m.f; if(f>b.f&&f<hasta){ if(m.t==="e") v+=(+m.usdt||0); else if(m.t==="s") v-=(+m.usdt||0); } }); return Math.round(v*100)/100; }
 function cambiaBase(){ const t=prompt("¿Cuánto tienes ahorita? (USDT)", fmt2(corteFinal(Date.now()+1)??base().monto)); if(t==null) return;
   const v=parseFloat(String(t).replace(/[^0-9.\-]/g,"")); if(!isFinite(v)){ alert("Escribe solo el número, por ejemplo 484155.42"); return; }
   try{ localStorage.setItem("corteBase",JSON.stringify({monto:v,f:Date.now()})); }catch(e){} pintaCuadre(); }
